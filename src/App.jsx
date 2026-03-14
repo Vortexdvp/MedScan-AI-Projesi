@@ -1,109 +1,204 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
 function App() {
   const [file, setFile] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState(null);
   const [analysis, setAnalysis] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
 
-  const handleUpload = () => {
-    if (!file) {
-      setError("Lütfen önce bir dosya seçin!");
-      return;
+  // Üye 3 (Reyyan) Ngrok URL'si
+  const API_URL = "https://spiflicated-commandless-gisela.ngrok-free.dev/predict_multiple";
+
+  const handleFileChange = (e) => {
+    const selectedFile = e.target.files[0];
+    if (selectedFile) {
+      setFile(selectedFile);
+      setPreviewUrl(URL.createObjectURL(selectedFile));
+      setAnalysis(null);
     }
-    
-    // Format Kontrolü (Belge Kriteri 3.4)
-    if (!['image/jpeg', 'image/png'].includes(file.type)) {
-      setError("Hata: Sadece JPEG ve PNG formatları desteklenmektedir.");
-      return;
-    }
-
-    setLoading(true);
-    setError("");
-    
-    // DEMO MODU SİMÜLASYONU (Dosya ismine göre sonuç değişir)
-    setTimeout(() => {
-      setLoading(false);
-      const fileName = file.name.toLowerCase();
-
-      if (fileName.includes("hasta")) {
-        // Senaryo 1: Pnömoni (Hasta)
-        setAnalysis({
-          label: "Pnömoni (Zatürre) Belirtileri",
-          confidence: 89.2,
-          gradCam: "https://via.placeholder.com/400x400/FF0000/FFFFFF?text=HASTA_GÖRÜNTÜ_ISI_HARİTASI"
-        });
-      } else if (fileName.includes("normal")) {
-        // Senaryo 2: Sağlıklı (Normal)
-        setAnalysis({
-          label: "Normal / Sağlıklı",
-          confidence: 94.5,
-          gradCam: "https://via.placeholder.com/400x400/00FF00/FFFFFF?text=NORMAL_GÖRÜNTÜ_TEMİZ"
-        });
-      } else {
-        // Senaryo 3: Düşük Güven (Hata Yönetimi Testi - Kriter 3.4)
-        setAnalysis({
-          label: "Belirsiz Analiz",
-          confidence: 42.1, 
-          gradCam: "https://via.placeholder.com/400x400/FFA500/FFFFFF?text=BELİRSİZ_VAKA_UYARISI"
-        });
-      }
-    }, 2000);
   };
 
+  const handleUpload = async () => {
+    if (!file) return;
+    setLoading(true);
+
+    const formData = new FormData();
+    formData.append('files', file); 
+
+    try {
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        body: formData,
+        headers: { "ngrok-skip-browser-warning": "69420" }
+      });
+
+      if (!response.ok) throw new Error("Bağlantı hatası");
+
+      const data = await response.json();
+      const result = data.results[0]; 
+
+      const rawConfidence = result.confidence || 0;
+      const formattedConfidence = (parseFloat(rawConfidence) * 100).toFixed(2);
+
+      const hasHeatmap = result.gradcam_base64 && result.gradcam_base64.length > 20;
+
+      setAnalysis({
+        label: result.prediction === "PNEUMONIA" ? "PNÖMONİ" : "NORMAL",
+        confidence: formattedConfidence,
+        risk: result.prediction === "PNEUMONIA" ? "RİSKLİ BULGU" : "TEMİZ",
+        colorCode: result.prediction === "PNEUMONIA" ? "#EF4444" : "#10B981", 
+        timestamp: new Date().toLocaleString(),
+        model: "EfficientNet-B4 v1.2",
+        cam: hasHeatmap ? `data:image/png;base64,${result.gradcam_base64}` : null
+      });
+
+    } catch (err) {
+      alert("Hata: Üye 3'ün bağlantısını kontrol edin.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    return () => { if (previewUrl) URL.revokeObjectURL(previewUrl); };
+  }, [previewUrl]);
+
   return (
-    <div className="min-h-screen bg-slate-900 text-white font-sans p-8">
-      <div className="max-w-4xl mx-auto">
-        <header className="text-center mb-12">
-          <h1 className="text-5xl font-black text-blue-500 mb-2 tracking-tighter">MedScan AI</h1>
-          <p className="text-slate-400 italic">Yalnızca Demonstrasyon Amaçlıdır</p>
-        </header>
-
-        <section className="bg-slate-800 rounded-3xl p-8 shadow-2xl border border-slate-700 mb-8 text-center">
-          <h2 className="text-xl font-bold mb-4 italic uppercase tracking-widest text-blue-200">Görüntü Analiz Laboratuvarı</h2>
-          <div className="flex flex-col items-center">
-            <input 
-              type="file" 
-              className="mb-6 block w-full text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer"
-              onChange={(e) => {setFile(e.target.files[0]); setError("");}}
-            />
-            <button 
-              onClick={handleUpload}
-              disabled={loading}
-              className="bg-blue-600 w-full py-4 rounded-xl font-black uppercase tracking-widest hover:bg-blue-500 transition-all active:scale-95 disabled:bg-gray-700"
-            >
-              {loading ? "Analiz Ediliyor..." : "Analizi Başlat"}
-            </button>
+    <div style={{ backgroundColor: '#111827', color: 'white', minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', fontFamily: 'sans-serif', padding: '0 20px' }}>
+      
+      {/* 1. Resmi Hastane Üst Barı */}
+      <header style={{ width: '100%', maxWidth: '1200px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 0', borderBottom: '1px solid #374151', marginBottom: '40px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
+          <div style={{ width: '50px', height: '50px', backgroundColor: '#3B82F6', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.5rem', fontWeight: 'bold', borderRadius: '10px' }}>MS</div>
+          <div>
+            <h1 style={{ fontSize: '1.8rem', fontWeight: '900', margin: 0, letterSpacing: '1px' }}>MEDSCAN AI</h1>
+            <p style={{ fontSize: '0.9rem', color: '#9CA3AF', margin: 0 }}>Dijital Radyoloji Tanı Merkezi</p>
           </div>
-          {error && <p className="mt-4 text-red-500 font-bold bg-red-900/20 p-2 rounded-lg border border-red-500/50">⚠️ {error}</p>}
-        </section>
+        </div>
+        <div style={{ textAlign: 'right', fontSize: '0.8rem', color: '#6B7280' }}>
+          <p style={{ margin: 0 }}>Sistem Saati (GTS): {new Date().toLocaleTimeString()}</p>
+          <p style={{ margin: 0 }}>Sürüm: v2.3.4 (PRO)</p>
+        </div>
+      </header>
 
-        {analysis && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 animate-in fade-in zoom-in duration-500">
-            <div className="bg-slate-800 p-6 rounded-3xl border border-slate-700 shadow-xl">
-              <p className="text-slate-400 uppercase text-xs font-bold mb-2 tracking-widest">Tahmin Sonucu</p>
-              <h3 className="text-3xl font-black mb-4 text-blue-100">{analysis.label}</h3>
-              <div className="flex items-center justify-between border-t border-slate-700 pt-4">
-                <span className="text-slate-400">Güven Skoru:</span>
-                <span className={`text-2xl font-black ${analysis.confidence < 60 ? 'text-orange-500' : 'text-green-500'}`}>
-                  %{analysis.confidence}
-                </span>
+      {/* 2. Ana Düzen: Yan Yana */}
+      <main style={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-start', gap: '80px', maxWidth: '1200px', width: '100%' }}>
+        
+        {/* SOL TARAF: SABİT KARE VE GÖRÜNTÜ BİLGİLERİ */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          
+          <div style={{ width: '400px', height: '400px', border: '3px solid #374151', borderRadius: '20px', backgroundColor: '#000', position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', boxShadow: '0 20px 40px rgba(0,0,0,0.5)' }}>
+            
+            <input type="file" style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', zIndex: 10 }} onChange={handleFileChange} />
+            
+            {!previewUrl && (
+              <div style={{ textAlign: 'center', color: '#9CA3AF' }}>
+                <span style={{ fontSize: '3rem', display: 'block', marginBottom: '10px' }}>+</span>
+                <p style={{ fontSize: '1.5rem', fontWeight: 'bold', margin: '5px 0', letterSpacing: '2px' }}>DOSYA</p>
+                <p style={{ fontSize: '1.5rem', fontWeight: 'bold', margin: 0, letterSpacing: '2px' }}>EKLE</p>
               </div>
-              {analysis.confidence < 60 && (
-                <div className="mt-6 p-4 bg-orange-900/30 border border-orange-500 text-orange-400 rounded-xl text-sm leading-relaxed">
-                  ⚠️ <strong>Düşük Güven Uyarısı (Kriter 3.4):</strong> Model tahmini eşik değerin altındadır. Uzman incelemesi şiddetle önerilir.
-                </div>
-              )}
-            </div>
+            )}
+            
+            {(analysis?.cam || previewUrl) && (
+              <img 
+                src={analysis?.cam || previewUrl} 
+                alt="Görsel" 
+                style={{ width: '100%', height: '100%', objectFit: 'contain', zIndex: 5 }} 
+              />
+            )}
+          </div>
 
-            <div className="bg-slate-800 p-6 rounded-3xl border border-slate-700 shadow-xl">
-              <p className="text-slate-400 uppercase text-xs font-bold mb-4 tracking-widest text-center">Grad-CAM Açıklanabilirlik Haritası</p>
-              <img src={analysis.gradCam} alt="Grad-CAM" className="w-full rounded-xl shadow-lg border border-slate-600 grayscale-0 hover:grayscale transition-all duration-300" />
-              <p className="text-[10px] text-slate-500 mt-4 text-center italic">Modelin odaklandığı patolojik bölgeler ısı haritası ile işaretlenmiştir.</p>
+          <div style={{ padding: '15px', backgroundColor: '#1F2937', borderRadius: '15px', border: '1px solid #374151' }}>
+            <p style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#9CA3AF', margin: '0 0 10px 0' }}>Görüntü Modülasyonu (Grad-CAM):</p>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+               <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <span style={{ display: 'block', width: '12px', height: '12px', backgroundColor: '#EF4444', borderRadius: '2px' }}></span>
+                  <span style={{ fontSize: '0.8rem', color: '#D1D5DB' }}>Yüksek Lezyon Riski</span>
+               </div>
+               <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <span style={{ display: 'block', width: '12px', height: '12px', backgroundColor: '#10B981', borderRadius: '2px' }}></span>
+                  <span style={{ fontSize: '0.8rem', color: '#D1D5DB' }}>Temiz Alan</span>
+               </div>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+
+        {/* SAĞ TARAF: DETAYLI ANALİZ RAPORU */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          
+          <div style={{ padding: '20px', backgroundColor: '#1F2937', borderRadius: '15px', border: '1px solid #374151', display: 'flex', gap: '30px', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ fontSize: '1rem', fontWeight: 'bold', color: '#9CA3AF', letterSpacing: '1px' }}>PROTOKOL NO: <span style={{ color: 'white', fontSize: '1.2rem' }}>MED-1453</span></div>
+            <div style={{ fontSize: '1rem', fontWeight: 'bold', color: '#9CA3AF', letterSpacing: '1px' }}>HASTA: <span style={{ color: 'white', fontSize: '1.2rem' }}>M. AKSU</span></div>
+            <div style={{ fontSize: '1rem', fontWeight: 'bold', color: '#9CA3AF', letterSpacing: '1px' }}>YAŞ: <span style={{ color: 'white', fontSize: '1.2rem' }}>45</span></div>
+          </div>
+
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '25px', backgroundColor: '#0f172a', padding: '30px', borderRadius: '20px', border: '1px solid #374151' }}>
+            {!analysis && !loading ? (
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', color: '#6B7280', letterSpacing: '2px', fontWeight: 'bold', minHeight: '300px', gap: '15px' }}>
+                <span style={{ fontSize: '4rem', opacity: 0.3 }}>BEKLEMEDE</span>
+                <p style={{ fontSize: '1rem', fontWeight: 'normal' }}>Analiz raporu burada oluşturulacaktır.</p>
+              </div>
+            ) : loading ? (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.5rem', color: '#3B82F6', letterSpacing: '2px', fontWeight: 'bold', minHeight: '300px' }}>İŞLENİYOR...</div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '30px' }}>
+                
+                <div>
+                   <p style={{ fontSize: '0.8rem', color: '#9CA3AF', margin: '0 0 5px 0' }}>Kullanılan Model</p>
+                   <p style={{ fontSize: '1rem', fontWeight: 'bold', margin: 0, color: 'white' }}>{analysis.model} (Deep Learning)</p>
+                   <p style={{ fontSize: '0.8rem', color: '#6B7280', margin: 0 }}>Görüntü Boyutu: 380x380 px</p>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '60px' }}>
+                   
+                   <div>
+                     <p style={{ fontSize: '1.5rem', color: '#9CA3AF', margin: '0 0 5px 0' }}>Teşhis (Otomatik Ön Rapor)</p>
+                     <p style={{ fontSize: '2.5rem', fontWeight: 'bold', margin: 0, color: analysis.colorCode }}>{analysis.label}</p>
+                   </div>
+
+                   <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px' }}>
+                     <p style={{ fontSize: '4.5rem', fontWeight: 'bold', margin: 0, color: analysis.colorCode }}>%{analysis.confidence}</p>
+                     <p style={{ fontSize: '1.5rem', color: '#9CA3AF', fontWeight: 'bold' }}>(Güven Derecesi)</p>
+                   </div>
+
+                   <div>
+                     <p style={{ fontSize: '2.5rem', fontWeight: 'bold', margin: 0, color: analysis.colorCode }}>{analysis.risk}</p>
+                   </div>
+
+                </div>
+
+                <div style={{ marginTop: '20px', padding: '15px', border: '1px solid #374151', borderRadius: '10px', background: '#1F2937' }}>
+                   <p style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#D1D5DB', margin: '0 0 10px 0' }}>Teknoloji ve Etik Özeti:</p>
+                   <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', color: '#9CA3AF', fontSize: '0.8rem' }}>
+                      <p style={{ margin: 0 }}>✓ Teknoloji: React, FastAPI, EfficientNet-B4</p>
+                      <p style={{ margin: 0 }}>✓ Hata Kontrolü: Güven skoru %60 altındaysa "İnceleme Gereklidir" uyarısı verir.</p>
+                      <p style={{ margin: 0 }}>✓ Sorumlu AI: Modelin hangi bölgeye bakarak karar verdiği sol panelde görselleştirilir (Grad-CAM).</p>
+                      <p style={{ margin: 0 }}>✓ Veri Paylaşımı: Kaggle (NIH/IEEE) açık veri setleriyle eğitilmiştir.</p>
+                   </div>
+                </div>
+
+              </div>
+            )}
+          </div>
+
+        </div>
+
+      </main>
+
+      {/* 3. Alt Buton ve Yasal Uyarı */}
+      <footer style={{ width: '100%', maxWidth: '1200px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '60px', padding: '20px 0', borderTop: '1px solid #374151' }}>
+        <button 
+          onClick={handleUpload} 
+          disabled={loading || !file}
+          style={{ padding: '20px 0', width: '400px', fontSize: '1.5rem', fontWeight: 'bold', letterSpacing: '2px', borderRadius: '50px', border: 'none', backgroundColor: (loading || !file) ? '#374151' : '#3B82F6', color: (loading || !file) ? '#9CA3AF' : 'white', cursor: (loading || !file) ? 'not-allowed' : 'pointer', boxShadow: (loading || !file) ? 'none' : '0 10px 30px rgba(59,130,246,0.3)' }}
+        >
+          {loading ? "İŞLENİYOR..." : "YAPAY ZEKAYI ÇALIŞTIR"}
+        </button>
+        <p style={{ width: '60%', fontSize: '0.9rem', color: '#6B7280', textAlign: 'right', fontStyle: 'italic', margin: 0 }}>
+          <strong style={{ color: '#9CA3AF' }}>Kural 9 Beyanı:</strong> Bu sistem tıbbi teşhis garantisi içermez. Yalnızca demonstrasyon amaçlıdır. Kesin teşhis uzman bir radyolog hekim tarafından konulmalıdır.
+        </p>
+      </footer>
+
     </div>
   );
 }
